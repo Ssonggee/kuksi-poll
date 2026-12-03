@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>국시 문제풀이 응답</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<style>
+main{max-width:520px;margin:0 auto;padding:16px}
+.choices{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:18px}
+.choices button{aspect-ratio:1;font-family:var(--display);font-weight:900;font-size:clamp(28px,9vw,44px);background:#fff;border:2px solid var(--rule);border-radius:10px}
+.choices button[aria-pressed="true"]{background:var(--sys);border-color:var(--sys);color:#fff}
+.choices button:disabled{opacity:.55;cursor:default}
+.msg{margin-top:14px;font-size:15px;min-height:1.5em}
+.msg b{color:var(--sys)}
+#result{margin-top:18px;padding-top:16px;border-top:1px solid var(--rule)}
+#result h2{font-size:14px;color:var(--soft);margin-bottom:10px}
+.wait{padding:36px 8px;text-align:center;color:var(--soft)}
+</style>
+</head>
+<body>
+<main>
+  <div class="top"><span>성인간호학 국시 문제풀이 · 동명대학교 간호학과 손민서</span><span id="demo" class="demo" hidden>데모 모드</span></div>
+  <section class="card" id="card">
+    <div id="wait" class="wait">교수님이 문항을 열면 여기에 표시됩니다.</div>
+    <div id="live" hidden>
+      <span class="kind" id="kind"></span>
+      <h1 class="label" id="label"></h1>
+      <p class="sub">화면의 문제를 보고 번호를 고르세요. 이름은 기록되지 않습니다.</p>
+      <div class="choices" id="choices"></div>
+      <p class="msg" id="msg" aria-live="polite"></p>
+      <div id="result" hidden><h2>응답 분포</h2><div class="bars" id="bars"></div></div>
+    </div>
+  </section>
+</main>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+<script>
+const store = makeStore(), me = clientId();
+let state = {}, votes = {};
+const $ = id => document.getElementById(id);
+$("demo").hidden = !store.demo;
+$("choices").innerHTML = NUM.map((n, i) => `<button type="button" data-n="${i+1}" aria-pressed="false" aria-label="${i+1}번">${n}</button>`).join("");
+$("choices").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b || b.disabled) return;
+  const q = QUESTIONS[state.q]; if (!q) return;
+  store.vote(q.id, me, +b.dataset.n);
+});
+function render() {
+  const q = QUESTIONS[state.q];
+  $("wait").hidden = !!q; $("live").hidden = !q;
+  if (!q) return;
+  $("card").className = "card k-" + q.key;
+  $("kind").textContent = q.kind === "기출" ? "국시 기출" : "응용 문제";
+  $("kind").className = "kind" + (q.kind === "응용" ? " app" : "");
+  $("label").textContent = q.label;
+  const v = votes[q.id] || {}, mine = v[me], closed = state.open === false;
+  document.querySelectorAll("#choices button").forEach(b => { b.setAttribute("aria-pressed", String(+b.dataset.n === mine)); b.disabled = closed; });
+  $("msg").innerHTML = closed ? (mine ? `응답이 마감되었습니다. 내 응답 <b>${NUM[mine-1]}</b>` : "응답이 마감되었습니다.")
+    : (mine ? `<b>${NUM[mine-1]}</b> 응답 완료. 마감 전까지 바꿀 수 있습니다.` : "");
+  $("result").hidden = !state.reveal;
+  if (state.reveal) $("bars").innerHTML = barsHTML(tally(v), mine);
+}
+store.onState(s => { state = s; render(); });
+store.onVotes(v => { votes = v; render(); });
+</script>
+</body>
+</html>

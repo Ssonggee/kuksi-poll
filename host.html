@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>국시 문제풀이 응답 진행</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<style>
+main{max-width:1180px;margin:0 auto;padding:16px;display:grid;grid-template-columns:300px 1fr;gap:16px;align-items:start}
+@media (max-width:820px){main{grid-template-columns:1fr}}
+.top{grid-column:1/-1;margin:0}
+#list{list-style:none;background:var(--paper);border-radius:8px;padding:6px;max-height:calc(100vh - 80px);overflow:auto;font-size:13.5px}
+#list button{width:100%;text-align:left;background:none;border:0;border-left:4px solid var(--sys);padding:6px 8px;display:flex;justify-content:space-between;gap:8px;border-radius:0 4px 4px 0}
+#list button:hover{background:#eef0ec}
+#list button[aria-current="true"]{background:var(--sys);color:#fff;font-weight:600}
+#list .c{font-variant-numeric:tabular-nums;opacity:.8;white-space:nowrap}
+.count{font-size:20px;font-weight:700;margin:10px 0 14px}
+.count small{font-weight:500;color:var(--soft);font-size:14px;margin-left:8px}
+.card .row{font-size:clamp(20px,2.6vw,30px)}
+.ctrl{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+.ctrl button{padding:9px 16px;border-radius:6px;border:1px solid var(--rule);background:#fff;font-weight:600}
+.ctrl button.pri{background:var(--ink);color:#fff;border-color:var(--ink)}
+.ctrl button.on{background:var(--sys);color:#fff;border-color:var(--sys)}
+.ctrl .sp{flex:1}
+.ctrl button.danger{color:var(--circ)}
+.status{font-size:14px;color:var(--soft);margin-top:10px}
+#confirm{margin-top:10px;font-size:14px}
+#confirm button{margin-left:6px;padding:3px 10px;border-radius:5px;border:1px solid var(--rule);background:#fff}
+</style>
+</head>
+<body>
+<main>
+  <div class="top"><span>응답 진행 화면(교수용) · 학생 링크는 이 주소에서 host.html을 뺀 주소입니다</span><span><span id="conn"></span> <span id="demo" class="demo" hidden>데모 모드: Firebase 설정 전</span></span></div>
+  <ol id="list"></ol>
+  <section class="card" id="card">
+    <span class="kind" id="kind"></span>
+    <h1 class="label" id="label">왼쪽에서 문항을 선택하세요</h1>
+    <div class="count" id="count"></div>
+    <div class="bars" id="bars"></div>
+    <div class="ctrl">
+      <button type="button" id="prev">← 이전 문항</button>
+      <button type="button" id="next" class="pri">다음 문항 →</button>
+      <button type="button" id="open"></button>
+      <button type="button" id="reveal"></button>
+      <span class="sp"></span>
+      <button type="button" id="clear" class="danger">이 문항 응답 지우기</button>
+      <button type="button" id="clearAll" class="danger">전체 응답 지우기</button>
+    </div>
+    <div id="confirm" hidden></div>
+    <p class="status" id="status"></p>
+  </section>
+</main>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+<script>
+const store = makeStore();
+let state = {}, votes = {};
+const $ = id => document.getElementById(id);
+$("demo").hidden = !store.demo;
+$("list").innerHTML = QUESTIONS.map((q, i) => `<li class="k-${q.key}"><button type="button" data-i="${i}"><span>${q.sys} ${q.no} ${q.topic} · ${q.kind}</span><span class="c" id="c${i}">0</span></button></li>`).join("");
+function goto(i) { if (i < 0 || i >= QUESTIONS.length) return; store.setState({ q: i, open: true, reveal: false }); }
+$("list").addEventListener("click", e => { const b = e.target.closest("button"); if (b) goto(+b.dataset.i); });
+$("prev").onclick = () => goto((state.q ?? 0) - 1);
+$("next").onclick = () => goto(state.q == null ? 0 : state.q + 1);
+$("open").onclick = () => store.setState({ open: state.open === false });
+$("reveal").onclick = () => store.setState({ reveal: !state.reveal });
+function ask(text, fn) {
+  const c = $("confirm"); c.hidden = false;
+  c.innerHTML = `${text} <button type="button" id="yes">지우기</button><button type="button" id="no">취소</button>`;
+  $("yes").onclick = () => { fn(); c.hidden = true; }; $("no").onclick = () => { c.hidden = true; };
+}
+$("clear").onclick = () => { const q = QUESTIONS[state.q]; if (q) ask("이 문항의 응답을 모두 지울까요?", () => store.clear(q.id)); };
+$("clearAll").onclick = () => ask("24문항의 응답을 모두 지울까요? 되돌릴 수 없습니다.", () => store.clearAll());
+document.addEventListener("keydown", e => { if (e.target.closest("button")) return; if (e.key === "ArrowRight") $("next").click(); if (e.key === "ArrowLeft") $("prev").click(); });
+function render() {
+  QUESTIONS.forEach((q, i) => { $("c" + i).textContent = Object.keys(votes[q.id] || {}).length; });
+  document.querySelectorAll("#list button").forEach(b => b.setAttribute("aria-current", String(+b.dataset.i === state.q)));
+  const q = QUESTIONS[state.q];
+  $("open").textContent = state.open === false ? "응답 다시 받기" : "응답 마감";
+  $("reveal").textContent = state.reveal ? "학생 화면에서 분포 숨기기" : "학생 화면에 분포 공개";
+  $("reveal").className = state.reveal ? "on" : "";
+  if (!q) return;
+  $("card").className = "card k-" + q.key;
+  $("kind").textContent = q.kind === "기출" ? "국시 기출" : "응용 문제";
+  $("kind").className = "kind" + (q.kind === "응용" ? " app" : "");
+  $("label").textContent = q.label;
+  const c = tally(votes[q.id]), n = c.reduce((a, b) => a + b, 0);
+  $("count").innerHTML = `응답 ${n} / ${CLASS_SIZE}명<small>${state.open === false ? "마감됨" : "응답 받는 중"}</small>`;
+  $("bars").innerHTML = barsHTML(c);
+  $("status").textContent = `문항 ${state.q + 1} / ${QUESTIONS.length} · 다음 문항으로 넘기면 학생 화면이 자동으로 바뀌고 분포는 다시 숨겨집니다.`;
+}
+store.onState(s => { state = s; render(); });
+store.onVotes(v => { votes = v; render(); });
+store.onConn(ok => { $("conn").textContent = store.demo ? "" : (ok ? "연결됨" : "연결 끊김"); });
+</script>
+</body>
+</html>
